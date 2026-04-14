@@ -23,6 +23,7 @@ import { MaterialCommunityIcons } from '@expo/vector-icons';
 const { width, height } = Dimensions.get('window');
 const logoImage = require('./assets/espro-logo.png');
 
+// Este bloco diz ao telemóvel como as notificações devem aparecer.
 // Configuração das notificações
 Notifications.setNotificationHandler({
   handleNotification: async () => ({
@@ -33,7 +34,7 @@ Notifications.setNotificationHandler({
 });
 
 const App = () => {
-  // Estado do perfil do aluno
+  // Aqui ficam os dados principais do aluno.
   const [userProfile, setUserProfile] = useState({
     name: '',
     school: '',
@@ -44,7 +45,7 @@ const App = () => {
   const [profileSaved, setProfileSaved] = useState(false);
   const [isLoading, setIsLoading] = useState(true);
 
-  // Estados para cada funcionalidade
+  // Cada lista abaixo alimenta uma parte da agenda.
   const [events, setEvents] = useState([]);
   const [tasks, setTasks] = useState([]);
   const [notes, setNotes] = useState([]);
@@ -52,13 +53,14 @@ const App = () => {
   const [grades, setGrades] = useState([]);
   const [goals, setGoals] = useState([]);
   
+  // Estes estados controlam a navegação e os formulários.
   const [activeTab, setActiveTab] = useState('home');
   const [showModal, setShowModal] = useState(false);
   const [modalType, setModalType] = useState('');
   const [formData, setFormData] = useState({});
   const [selectedDay, setSelectedDay] = useState('Segunda');
 
-  // Estado para calculadora de média
+  // Estes valores fazem a calculadora funcionar sem misturar com as notas guardadas.
   const [calculatorVisible, setCalculatorVisible] = useState(false);
   const [calculatorData, setCalculatorData] = useState({
     subject: '',
@@ -68,15 +70,121 @@ const App = () => {
     status: ''
   });
 
-  // Estado para splash screen
+  // Esta flag mostra a tela inicial por alguns segundos.
   const [showSplash, setShowSplash] = useState(true);
 
-  // Configurar notificações ao iniciar
+  // O ano lectivo muda em setembro.
+  // Exemplo: em abril de 2026 o ano actual ainda e 2025/2026.
+  const getCurrentAcademicYearStart = () => {
+    const today = new Date();
+    return today.getMonth() >= 8 ? today.getFullYear() : today.getFullYear() - 1;
+  };
+
+  // Esta função devolve o ano lectivo actual já no formato completo.
+  const getCurrentAcademicYearLabel = () => {
+    const startYear = getCurrentAcademicYearStart();
+    return `${startYear}/${startYear + 1}`;
+  };
+
+  // Aqui deixamos o texto pronto para aparecer no campo.
+  // Se a pessoa digitar apenas números, a barra entra sozinha.
+  const formatAcademicYearInput = (value = '') => {
+    const digits = value.replace(/\D/g, '').slice(0, 8);
+
+    if (digits.length <= 4) {
+      return digits;
+    }
+
+    return `${digits.slice(0, 4)}/${digits.slice(4)}`;
+  };
+
+  // Esta função transforma valores antigos como "2025" em "2025/2026".
+  const normalizeAcademicYearValue = (value = '') => {
+    const digits = value.replace(/\D/g, '').slice(0, 8);
+
+    if (digits.length === 4) {
+      const startYear = parseInt(digits, 10);
+      return `${startYear}/${startYear + 1}`;
+    }
+
+    if (digits.length === 8) {
+      return `${digits.slice(0, 4)}/${digits.slice(4)}`;
+    }
+
+    return formatAcademicYearInput(value);
+  };
+
+  // Aqui validamos o formato e também bloqueamos anos lectivos já passados.
+  const validateAcademicYear = (value = '') => {
+    const digits = value.replace(/\D/g, '').slice(0, 8);
+
+    if (!digits) {
+      return 'Digite o ano lectivo.';
+    }
+
+    if (digits.length !== 4 && digits.length !== 8) {
+      return 'Use o formato 2025/2026.';
+    }
+
+    const normalizedAcademicYear = normalizeAcademicYearValue(value);
+    const [startYear, endYear] = normalizedAcademicYear.split('/').map(Number);
+
+    if (!startYear || !endYear) {
+      return 'Use o formato 2025/2026.';
+    }
+
+    if (endYear !== startYear + 1) {
+      return 'O segundo ano tem de ser o ano seguinte.';
+    }
+
+    const currentAcademicYearStart = getCurrentAcademicYearStart();
+    if (startYear < currentAcademicYearStart) {
+      return `Escolha ${getCurrentAcademicYearLabel()} ou um ano mais recente.`;
+    }
+
+    return '';
+  };
+
+  // Este handler limpa o que a pessoa escreve e mantém o formato legível.
+  const handleAcademicYearChange = (text) => {
+    const formattedAcademicYear = formatAcademicYearInput(text);
+    setUserProfile((currentProfile) => ({
+      ...currentProfile,
+      academicYear: formattedAcademicYear,
+    }));
+  };
+
+  // Quando a pessoa sai do campo, tentamos completar o formato final.
+  const handleAcademicYearBlur = () => {
+    const normalizedAcademicYear = normalizeAcademicYearValue(userProfile.academicYear);
+
+    setUserProfile((currentProfile) => {
+      if (currentProfile.academicYear === normalizedAcademicYear) {
+        return currentProfile;
+      }
+
+      return {
+        ...currentProfile,
+        academicYear: normalizedAcademicYear,
+      };
+    });
+  };
+
+  const currentAcademicYearLabel = getCurrentAcademicYearLabel();
+  const academicYearError = validateAcademicYear(userProfile.academicYear);
+  const shouldShowAcademicYearError = userProfile.academicYear.trim().length > 0 && !!academicYearError;
+  const isProfileFormValid =
+    !!userProfile.name.trim() &&
+    !!userProfile.school.trim() &&
+    !!userProfile.academicYear.trim() &&
+    !academicYearError;
+
+  // Aqui preparamos a app logo no arranque.
   useEffect(() => {
     setupNotifications();
     loadAllData();
     
-    // Timer para splash screen
+    // O splash some sozinho depois de pouco tempo.
     const timer = setTimeout(() => {
       setShowSplash(false);
     }, 2500);
@@ -84,7 +192,7 @@ const App = () => {
     return () => clearTimeout(timer);
   }, []);
 
-  // Configurar notificações
+  // Esta função pede permissão e cria o canal das notificações no Android.
   const setupNotifications = async () => {
     if (Platform.OS === 'android') {
       await Notifications.setNotificationChannelAsync('esprobook-reminders', {
@@ -102,7 +210,7 @@ const App = () => {
     }
   };
 
-  // Agendar notificação
+  // Este helper cria um lembrete para eventos e tarefas.
   const scheduleNotification = async (title, body, date, identifier) => {
     try {
       const triggerDate = new Date(date);
@@ -131,7 +239,7 @@ const App = () => {
     }
   };
 
-  // Cancelar notificação
+  // Aqui apagamos um lembrete já marcado.
   const cancelNotification = async (identifier) => {
     try {
       await Notifications.cancelScheduledNotificationAsync(identifier);
@@ -140,23 +248,35 @@ const App = () => {
     }
   };
 
-  // Carregar todos os dados salvos
+  // Esta função traz do telemóvel tudo o que já foi guardado.
   const loadAllData = async () => {
     try {
       setIsLoading(true);
       
+      // Primeiro tentamos carregar o perfil do aluno.
       const savedProfile = await AsyncStorage.getItem('esprobook_profile');
       if (savedProfile) {
         const profile = JSON.parse(savedProfile);
-        setUserProfile(profile);
-        setProfileSaved(true);
+        // Aqui limpamos o perfil para garantir que o ano lectivo fica no formato certo.
+        const normalizedProfile = {
+          ...profile,
+          academicYear: normalizeAcademicYearValue(profile.academicYear || ''),
+        };
+        // O perfil só conta como pronto se tiver nome, escola e ano lectivo válido.
+        const hasRequiredProfileData = !!normalizedProfile.name?.trim() && !!normalizedProfile.school?.trim();
+        const hasValidAcademicYear = !validateAcademicYear(normalizedProfile.academicYear);
+
+        setUserProfile(normalizedProfile);
+        setProfileSaved(hasRequiredProfileData && hasValidAcademicYear);
       }
 
+      // Este helper evita repetir o mesmo código para cada lista.
       const loadData = async (key) => {
         const data = await AsyncStorage.getItem(`esprobook_${key}`);
         return data ? JSON.parse(data) : [];
       };
 
+      // Depois carregamos cada lista da agenda.
       setEvents(await loadData('events'));
       setTasks(await loadData('tasks'));
       setNotes(await loadData('notes'));
@@ -172,13 +292,14 @@ const App = () => {
     }
   };
 
-  // Salvar dados quando mudarem
+  // Sempre que o perfil muda, guardamos a versão mais recente.
   useEffect(() => {
     if (profileSaved) {
       AsyncStorage.setItem('esprobook_profile', JSON.stringify(userProfile));
     }
   }, [userProfile, profileSaved]);
 
+  // Cada bloco abaixo grava a lista certa sem mexer nas outras listas.
   useEffect(() => {
     AsyncStorage.setItem('esprobook_events', JSON.stringify(events));
   }, [events]);
@@ -203,7 +324,7 @@ const App = () => {
     AsyncStorage.setItem('esprobook_goals', JSON.stringify(goals));
   }, [goals]);
 
-  // Formatar data
+  // Esta função devolve a data no formato que a tela precisa.
   const formatDate = (date, formatStr = 'yyyy-MM-dd') => {
     const d = new Date(date);
     const year = d.getFullYear();
@@ -216,12 +337,13 @@ const App = () => {
     return `${day}/${month}/${year}`;
   };
 
-  // Calcular média na calculadora
+  // Aqui calculamos a média da calculadora rápida.
   const calculateAverage = () => {
     let total = 0;
     let totalWeight = 0;
     let validGrades = 0;
     
+    // Passamos por cada nota para somar valores e pesos.
     calculatorData.grades.forEach((grade, index) => {
       if (grade && !isNaN(parseFloat(grade))) {
         const weight = calculatorData.weights[index] ? parseFloat(calculatorData.weights[index]) : 1;
@@ -231,14 +353,17 @@ const App = () => {
       }
     });
     
+    // Se a pessoa ainda não digitou notas válidas, limpamos o resultado.
     if (validGrades === 0) {
       setCalculatorData({...calculatorData, average: 0, status: ''});
       return;
     }
     
+    // Aqui sai a média final com duas casas decimais.
     const average = totalWeight > 0 ? total / totalWeight : 0;
     const finalAverage = parseFloat(average.toFixed(2));
     
+    // Esta parte transforma o número da média numa mensagem simples.
     let status = '';
     if (finalAverage >= 9.5) status = 'Excelente';
     else if (finalAverage >= 8) status = 'Muito bom';
@@ -253,10 +378,11 @@ const App = () => {
     });
   };
 
-  // Calcular médias por matéria
+  // Esta função monta o resumo das notas por matéria.
   const calculateSubjectAverages = () => {
     const subjects = {};
     
+    // Primeiro juntamos todas as notas da mesma matéria.
     grades.forEach(grade => {
       if (!subjects[grade.subject]) {
         subjects[grade.subject] = { 
@@ -271,6 +397,7 @@ const App = () => {
       const weight = parseFloat(grade.weight) || 1;
       const gradeValue = parseFloat(grade.grade) || 0;
       
+      // Aqui vamos acumulando os números que serão usados na média.
       subjects[grade.subject].total += gradeValue;
       subjects[grade.subject].count += 1;
       subjects[grade.subject].weightedTotal += gradeValue * weight;
@@ -282,6 +409,7 @@ const App = () => {
       });
     });
     
+    // No fim transformamos o objecto numa lista pronta para mostrar na tela.
     return Object.keys(subjects).map(subject => {
       const subj = subjects[subject];
       const average = subj.totalWeight > 0 
@@ -298,7 +426,7 @@ const App = () => {
     }).sort((a, b) => b.average - a.average);
   };
 
-  // Logo Component
+  // Este pequeno componente desenha o logótipo sempre do mesmo jeito.
   const Logo = ({ size = 120 }) => (
     <View style={styles.logoContainer}>
       <View style={[styles.logoFrame, { width: size, height: size }]}>
@@ -311,7 +439,7 @@ const App = () => {
     </View>
   );
 
-  // Splash Screen
+  // Esta é a tela que aparece logo ao abrir a app.
   const renderSplash = () => (
     <View style={styles.splashContainer}>
       <Logo size={150} />
@@ -325,7 +453,7 @@ const App = () => {
     </View>
   );
 
-  // Tela de Perfil
+  // Nesta tela a pessoa preenche os dados básicos antes de entrar na agenda.
   const renderProfile = () => (
     <ScrollView style={styles.container} showsVerticalScrollIndicator={false}>
       <View style={styles.profileHeader}>
@@ -362,16 +490,22 @@ const App = () => {
 
         <View style={styles.row}>
           <View style={[styles.inputGroup, { flex: 1, marginRight: 10 }]}>
-            <Text style={styles.inputLabel}>Ano Letivo *</Text>
+            <Text style={styles.inputLabel}>Ano Lectivo *</Text>
             <TextInput
-              style={styles.input}
+              style={[styles.input, shouldShowAcademicYearError && styles.inputError]}
               value={userProfile.academicYear}
-              onChangeText={(text) => setUserProfile({...userProfile, academicYear: text})}
-              placeholder="2024"
+              onChangeText={handleAcademicYearChange}
+              onBlur={handleAcademicYearBlur}
+              placeholder={currentAcademicYearLabel}
               placeholderTextColor="#999"
               keyboardType="numeric"
-              maxLength={4}
+              maxLength={9}
             />
+            <Text style={shouldShowAcademicYearError ? styles.inputErrorText : styles.inputHintText}>
+              {shouldShowAcademicYearError
+                ? academicYearError
+                : `Digite 2025 ou 2025/2026. Hoje o ano lectivo actual é ${currentAcademicYearLabel}.`}
+            </Text>
           </View>
           
           <View style={[styles.inputGroup, { flex: 1 }]}>
@@ -389,18 +523,35 @@ const App = () => {
         <TouchableOpacity 
           style={[
             styles.primaryButton, 
-            (!userProfile.name || !userProfile.school || !userProfile.academicYear) && styles.buttonDisabled
+            !isProfileFormValid && styles.buttonDisabled
           ]}
           onPress={() => {
-            if (!userProfile.name || !userProfile.school || !userProfile.academicYear) {
+            const normalizedAcademicYear = normalizeAcademicYearValue(userProfile.academicYear);
+
+            if (!userProfile.name.trim() || !userProfile.school.trim() || !userProfile.academicYear.trim()) {
               Alert.alert('Atenção', 'Preencha todos os campos obrigatórios (*)');
               return;
             }
+
+            if (academicYearError) {
+              Alert.alert('Atenção', academicYearError);
+              return;
+            }
+
+            // Antes de guardar, deixamos tudo limpo e no formato final.
+            setUserProfile((currentProfile) => ({
+              ...currentProfile,
+              name: currentProfile.name.trim(),
+              school: currentProfile.school.trim(),
+              course: currentProfile.course.trim(),
+              academicYear: normalizedAcademicYear,
+            }));
+
             setProfileSaved(true);
             setActiveTab('home');
             Alert.alert('Perfil salvo', 'Seus dados estão seguros no EsproBook.');
           }}
-          disabled={!userProfile.name || !userProfile.school || !userProfile.academicYear}
+          disabled={!isProfileFormValid}
         >
           <Text style={styles.primaryButtonText}>Começar a Usar</Text>
         </TouchableOpacity>
@@ -431,8 +582,9 @@ const App = () => {
     </ScrollView>
   );
 
-  // Tela Principal (Home)
+  // A home mostra um resumo rápido do que é mais importante.
   const renderHome = () => {
+    // Estas contas preparam os resumos que aparecem logo no início.
     const pendingTasks = tasks.filter(t => !t.completed);
     const upcomingEvents = events
       .filter(e => new Date(e.date) >= new Date().setHours(0,0,0,0))
@@ -443,6 +595,9 @@ const App = () => {
     const overallAverage = subjectAverages.length > 0 
       ? (subjectAverages.reduce((acc, s) => acc + s.average, 0) / subjectAverages.length).toFixed(2)
       : 0;
+    const profileSummary = userProfile.course
+      ? `${userProfile.academicYear} • ${userProfile.course}`
+      : userProfile.academicYear;
 
     return (
       <ScrollView style={styles.container} showsVerticalScrollIndicator={false}>
@@ -451,7 +606,7 @@ const App = () => {
             <View>
               <Text style={styles.greeting}>Olá, {userProfile.name.split(' ')[0]}!</Text>
               <Text style={styles.schoolInfo}>{userProfile.school}</Text>
-              <Text style={styles.yearInfo}>{userProfile.academicYear} • {userProfile.course}</Text>
+              <Text style={styles.yearInfo}>{profileSummary}</Text>
             </View>
             <TouchableOpacity 
               style={styles.editProfileBtn}
@@ -478,6 +633,7 @@ const App = () => {
         </View>
 
         <View style={styles.quickActions}>
+          {/* Cada botão leva a pessoa para uma área importante da app. */}
           {[
             { id: 'calendar', icon: 'calendar-month-outline', label: 'Eventos', count: events.length },
             { id: 'tasks', icon: 'check-circle-outline', label: 'Tarefas', count: pendingTasks.length },
@@ -510,11 +666,13 @@ const App = () => {
                 <Text style={styles.seeAll}>Ver todas</Text>
               </TouchableOpacity>
             </View>
+            {/* Aqui mostramos só as 3 próximas tarefas para não encher a home. */}
             {pendingTasks.slice(0, 3).map((task, index) => (
               <TouchableOpacity 
                 key={index} 
                 style={styles.taskPreview}
                 onPress={() => {
+                  // Ao tocar na tarefa, ela muda entre concluída e pendente.
                   const newTasks = [...tasks];
                   const taskIndex = tasks.findIndex(t => t === task);
                   newTasks[taskIndex].completed = !newTasks[taskIndex].completed;
@@ -542,6 +700,7 @@ const App = () => {
                 <Text style={styles.seeAll}>Ver todos</Text>
               </TouchableOpacity>
             </View>
+            {/* Aqui também limitamos a lista para mostrar apenas os próximos eventos. */}
             {upcomingEvents.map((event, index) => (
               <View key={index} style={styles.eventPreview}>
                 <View style={[
@@ -570,6 +729,7 @@ const App = () => {
               </TouchableOpacity>
             </View>
             <ScrollView horizontal showsHorizontalScrollIndicator={false}>
+              {/* Mostramos só algumas matérias para a home continuar leve e rápida. */}
               {subjectAverages.slice(0, 5).map((subject, index) => (
                 <View key={index} style={styles.subjectCard}>
                   <Text style={styles.subjectCardName} numberOfLines={1}>{subject.subject}</Text>
@@ -588,8 +748,9 @@ const App = () => {
     );
   };
 
-  // Calendário
+  // Aqui ficam os eventos por ordem de data.
   const renderCalendar = () => {
+    // Criamos uma cópia da lista para ordenar sem mexer no estado original.
     const sortedEvents = [...events].sort((a, b) => new Date(a.date) - new Date(b.date));
     
     return (
@@ -599,6 +760,7 @@ const App = () => {
           <TouchableOpacity 
             style={styles.addButton}
             onPress={() => {
+              // Aqui abrimos o modal já com valores prontos para um novo evento.
               setModalType('event');
               setFormData({
                 title: '',
@@ -625,6 +787,7 @@ const App = () => {
             data={sortedEvents}
             keyExtractor={(item, index) => index.toString()}
             renderItem={({ item, index }) => {
+              // Isto serve para marcar visualmente eventos já passados.
               const isPast = new Date(item.date) < new Date().setHours(0,0,0,0);
               return (
                 <View style={[styles.listItem, isPast && styles.pastItem]}>
@@ -665,6 +828,7 @@ const App = () => {
                             text: 'Excluir', 
                             style: 'destructive',
                             onPress: () => {
+                              // Se o evento tinha lembrete, apagamos o lembrete também.
                               if (item.notificationId) {
                                 cancelNotification(item.notificationId);
                               }
@@ -687,7 +851,7 @@ const App = () => {
     );
   };
 
-  // Tarefas
+  // Esta tela organiza as tarefas e mostra o que já foi concluído.
   const renderTasks = () => (
     <View style={styles.container}>
       <View style={styles.pageHeader}>
@@ -695,6 +859,7 @@ const App = () => {
         <TouchableOpacity 
           style={styles.addButton}
           onPress={() => {
+            // Preparamos o formulário para uma nova tarefa.
             setModalType('task');
             setFormData({
               title: '',
@@ -721,11 +886,13 @@ const App = () => {
           data={tasks}
           keyExtractor={(item, index) => index.toString()}
           renderItem={({ item, index }) => {
+            // Uma tarefa atrasada é uma tarefa ainda não concluída e com data passada.
             const isOverdue = !item.completed && new Date(item.date) < new Date().setHours(0,0,0,0);
             return (
               <TouchableOpacity 
                 style={[styles.listItem, item.completed && styles.completedItem]}
                 onPress={() => {
+                  // Ao tocar na tarefa, mudamos o estado dela.
                   const newTasks = [...tasks];
                   newTasks[index].completed = !newTasks[index].completed;
                   setTasks(newTasks);
@@ -774,6 +941,7 @@ const App = () => {
                           text: 'Excluir', 
                           style: 'destructive',
                           onPress: () => {
+                            // Também limpamos a notificação da tarefa, se existir.
                             if (item.notificationId) {
                               cancelNotification(item.notificationId);
                             }
@@ -795,10 +963,11 @@ const App = () => {
     </View>
   );
 
-  // Horários
+  // Nesta parte a pessoa vê as aulas separadas por dia.
   const renderSchedule = () => {
     const days = ['Segunda', 'Terça', 'Quarta', 'Quinta', 'Sexta', 'Sábado'];
     
+    // Aqui ficam apenas as aulas do dia escolhido.
     const dayClasses = schedule
       .filter(c => c.day === selectedDay)
       .sort((a, b) => a.time.localeCompare(b.time));
@@ -808,10 +977,11 @@ const App = () => {
         <View style={styles.pageHeader}>
           <Text style={styles.pageTitle}>Horário</Text>
           <TouchableOpacity 
-            style={styles.addButton}
-            onPress={() => {
-              setModalType('class');
-              setFormData({
+          style={styles.addButton}
+          onPress={() => {
+            // O modal já abre com o dia que está selecionado na tela.
+            setModalType('class');
+            setFormData({
                 subject: '',
                 teacher: '',
                 day: selectedDay,
@@ -880,7 +1050,7 @@ const App = () => {
     );
   };
 
-  // Anotações
+  // Aqui ficam as anotações rápidas de estudo.
   const renderNotes = () => (
     <View style={styles.container}>
       <View style={styles.pageHeader}>
@@ -909,8 +1079,9 @@ const App = () => {
           <Text style={styles.emptyText}>Crie anotações para suas matérias</Text>
         </View>
       ) : (
-        <FlatList
-          data={notes.sort((a, b) => new Date(b.date) - new Date(a.date))}
+          <FlatList
+            // As anotações mais recentes aparecem primeiro.
+            data={notes.sort((a, b) => new Date(b.date) - new Date(a.date))}
           keyExtractor={(item, index) => index.toString()}
           numColumns={2}
           renderItem={({ item, index }) => (
@@ -943,8 +1114,9 @@ const App = () => {
     </View>
   );
 
-  // Notas
+  // Esta tela mostra as notas guardadas e o resumo por matéria.
   const renderGrades = () => {
+    // Reaproveitamos a mesma função para calcular o resumo do topo.
     const subjectAverages = calculateSubjectAverages();
     
     return (
@@ -1008,6 +1180,7 @@ const App = () => {
           </View>
         ) : (
           <FlatList
+            // As notas mais recentes aparecem no topo da lista.
             data={grades.sort((a, b) => new Date(b.date) - new Date(a.date))}
             keyExtractor={(item, index) => index.toString()}
             renderItem={({ item, index }) => (
@@ -1047,7 +1220,7 @@ const App = () => {
     );
   };
 
-  // Metas
+  // Aqui guardamos metas para acompanhar o progresso.
   const renderGoals = () => (
     <View style={styles.container}>
       <View style={styles.pageHeader}>
@@ -1114,6 +1287,7 @@ const App = () => {
                 <TouchableOpacity 
                   style={styles.progressBtn}
                   onPress={() => {
+                    // Este botão reduz o progresso, mas nunca deixa ficar abaixo de 0.
                     const newGoals = [...goals];
                     if (newGoals[index].progress > 0) {
                       newGoals[index].progress = Math.max((newGoals[index].progress || 0) - 10, 0);
@@ -1131,6 +1305,7 @@ const App = () => {
                     item.progress >= 100 && styles.progressBtnComplete
                   ]}
                   onPress={() => {
+                    // Este botão aumenta o progresso, mas nunca passa dos 100%.
                     const newGoals = [...goals];
                     if (newGoals[index].progress < 100) {
                       newGoals[index].progress = Math.min((newGoals[index].progress || 0) + 10, 100);
@@ -1150,7 +1325,7 @@ const App = () => {
     </View>
   );
 
-  // Calculadora de Média
+  // Esta janela calcula a média sem sair da app.
   const renderCalculator = () => (
     <Modal visible={calculatorVisible} animationType="slide" transparent={true}>
       <KeyboardAvoidingView 
@@ -1176,6 +1351,7 @@ const App = () => {
 
             <Text style={styles.calculatorLabel}>Notas e Pesos:</Text>
             
+            {/* Criamos 4 linhas iguais para a pessoa preencher notas e pesos. */}
             {[0, 1, 2, 3].map((index) => (
               <View key={index} style={styles.gradeRow}>
                 <View style={styles.gradeInputContainer}>
@@ -1185,6 +1361,7 @@ const App = () => {
                     placeholder="0-10"
                     value={calculatorData.grades[index]}
                     onChangeText={(text) => {
+                      // Guardamos cada nota na posição certa do array.
                       const newGrades = [...calculatorData.grades];
                       newGrades[index] = text;
                       setCalculatorData({...calculatorData, grades: newGrades});
@@ -1202,6 +1379,7 @@ const App = () => {
                     placeholder="1"
                     value={calculatorData.weights[index]}
                     onChangeText={(text) => {
+                      // Guardamos também o peso correspondente a essa nota.
                       const newWeights = [...calculatorData.weights];
                       newWeights[index] = text;
                       setCalculatorData({...calculatorData, weights: newWeights});
@@ -1235,6 +1413,7 @@ const App = () => {
                   <TouchableOpacity 
                     style={styles.saveGradeBtn}
                     onPress={() => {
+                      // Se existir nome da matéria, a média calculada pode ser guardada nas notas.
                       setGrades([...grades, {
                         subject: calculatorData.subject,
                         grade: calculatorData.average.toString(),
@@ -1264,6 +1443,7 @@ const App = () => {
             <TouchableOpacity 
               style={styles.clearBtn}
               onPress={() => {
+                // Este botão volta a calculadora ao estado inicial.
                 setCalculatorData({
                   subject: '',
                   grades: ['', '', '', ''],
@@ -1288,8 +1468,9 @@ const App = () => {
     </Modal>
   );
 
-  // Modal para adicionar/editar itens
+  // Este modal serve para criar ou editar os itens da agenda.
   const renderModal = () => {
+    // O título muda conforme o tipo de item escolhido.
     const getModalTitle = () => {
       switch(modalType) {
         case 'event': return formData.isEditing ? 'Editar Evento' : 'Novo Evento';
@@ -1303,7 +1484,7 @@ const App = () => {
     };
 
     const handleSave = async () => {
-      // Validacoes por tipo de modal
+      // Primeiro confirmamos se o formulário tem o mínimo necessário.
       if ((modalType === 'event' || modalType === 'task' || modalType === 'goal') && !formData.title?.trim()) {
         Alert.alert('Atencao', 'Digite um titulo');
         return;
@@ -1338,10 +1519,11 @@ const App = () => {
         }
       }
 
+      // Fazemos uma cópia dos dados para poder ajustar antes de guardar.
       const newItem = { ...formData };
       let notificationId = null;
 
-      // Agendar notificação
+      // Se houver lembrete, criamos a notificação antes de guardar.
       if ((modalType === 'event' || modalType === 'task') && formData.notification && formData.date) {
         notificationId = Date.now().toString();
         await scheduleNotification(
@@ -1353,17 +1535,21 @@ const App = () => {
         newItem.notificationId = notificationId;
       }
 
+      // Depois enviamos o item para a lista certa.
       switch(modalType) {
         case 'event':
           if (formData.isEditing) {
+            // Se for edição, trocamos apenas o item escolhido.
             const newEvents = [...events];
             newEvents[formData.index] = newItem;
             setEvents(newEvents);
           } else {
+            // Se for novo, juntamos o item ao fim da lista.
             setEvents([...events, newItem]);
           }
           break;
         case 'task':
+          // Toda tarefa nova começa por fazer.
           newItem.completed = false;
           setTasks([...tasks, newItem]);
           break;
@@ -1372,6 +1558,7 @@ const App = () => {
           break;
         case 'note':
           if (formData.isEditing) {
+            // Nas anotações também substituímos apenas o item que foi aberto.
             const newNotes = [...notes];
             newNotes[formData.index] = newItem;
             setNotes(newNotes);
@@ -1383,11 +1570,13 @@ const App = () => {
           setGrades([...grades, newItem]);
           break;
         case 'goal':
+          // Garantimos que o progresso fica guardado como número.
           newItem.progress = parseInt(newItem.progress) || 0;
           setGoals([...goals, newItem]);
           break;
       }
 
+      // Depois de guardar, fechamos o modal e limpamos os campos.
       setShowModal(false);
       setFormData({});
       
@@ -1396,6 +1585,7 @@ const App = () => {
       }
     };
 
+    // Cada tipo de item mostra apenas os campos que precisa.
     const renderFields = () => {
       switch(modalType) {
         case 'event':
@@ -1763,7 +1953,7 @@ const App = () => {
     );
   };
 
-  // Renderizar conteúdo baseado na tab
+  // Esta função decide qual tela aparece no centro da app.
   const renderContent = () => {
     if (showSplash) return renderSplash();
     if (!profileSaved) return renderProfile();
@@ -1780,7 +1970,7 @@ const App = () => {
     }
   };
 
-  // Barra de navegação inferior
+  // Esta barra em baixo deixa a pessoa trocar de área.
   const renderTabBar = () => {
     if (!profileSaved || showSplash) return null;
 
@@ -1834,8 +2024,11 @@ const App = () => {
     <SafeAreaView style={styles.safeArea}>
       <StatusBar backgroundColor="#F3F4F6" barStyle="dark-content" />
       <View style={styles.appContainer}>
+        {/* O conteúdo principal muda conforme a aba aberta. */}
         {renderContent()}
+        {/* A barra só aparece depois do perfil estar pronto. */}
         {renderTabBar()}
+        {/* Estes modais aparecem por cima da tela quando são chamados. */}
         {showModal && renderModal()}
         {calculatorVisible && renderCalculator()}
       </View>
@@ -1853,7 +2046,7 @@ const styles = StyleSheet.create({
     backgroundColor: '#F3F4F6',
   },
   
-  // Splash Screen
+  // Tela inicial
   splashContainer: {
     flex: 1,
     backgroundColor: '#F3F4F6',
@@ -1887,7 +2080,7 @@ const styles = StyleSheet.create({
     opacity: 0.4,
   },
   
-  // Logo
+  // Logótipo
   logoContainer: {
     justifyContent: 'center',
     alignItems: 'center',
@@ -1930,7 +2123,7 @@ const styles = StyleSheet.create({
     marginTop: 6,
   },
   
-  // Cards
+  // Cartões
   card: {
     backgroundColor: '#fff',
     borderRadius: 20,
@@ -1951,7 +2144,7 @@ const styles = StyleSheet.create({
     marginBottom: 15,
   },
   
-  // Inputs
+  // Campos
   inputGroup: {
     marginBottom: 15,
   },
@@ -1969,6 +2162,22 @@ const styles = StyleSheet.create({
     fontSize: 16,
     backgroundColor: '#F8FBFF',
     color: '#333',
+  },
+  inputError: {
+    borderColor: '#DC2626',
+    backgroundColor: '#FEF2F2',
+  },
+  inputHintText: {
+    fontSize: 12,
+    color: '#64748B',
+    marginTop: 6,
+    lineHeight: 18,
+  },
+  inputErrorText: {
+    fontSize: 12,
+    color: '#DC2626',
+    marginTop: 6,
+    lineHeight: 18,
   },
   row: {
     flexDirection: 'row',
@@ -1996,7 +2205,7 @@ const styles = StyleSheet.create({
     backgroundColor: '#ccc',
   },
   
-  // Features Grid
+  // Lista de recursos
   featuresGrid: {
     flexDirection: 'row',
     flexWrap: 'wrap',
@@ -2015,7 +2224,7 @@ const styles = StyleSheet.create({
     color: '#555',
   },
   
-  // Home Header
+  // Cabeçalho da home
   homeHeader: {
     backgroundColor: '#F3F4F6',
     margin: -16,
@@ -2077,7 +2286,7 @@ const styles = StyleSheet.create({
     marginTop: 4,
   },
   
-  // Quick Actions
+  // Ações rápidas
   quickActions: {
     flexDirection: 'row',
     justifyContent: 'space-between',
@@ -2131,7 +2340,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: 5,
   },
   
-  // Sections
+  // Blocos da home
   section: {
     marginBottom: 20,
   },
@@ -2152,7 +2361,7 @@ const styles = StyleSheet.create({
     fontWeight: '600',
   },
   
-  // Previews
+  // Resumos rápidos
   taskPreview: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -2247,7 +2456,7 @@ const styles = StyleSheet.create({
     marginTop: 2,
   },
   
-  // Page Header
+  // Cabeçalho das páginas
   pageHeader: {
     flexDirection: 'row',
     justifyContent: 'space-between',
@@ -2275,7 +2484,7 @@ const styles = StyleSheet.create({
     fontWeight: '600',
   },
   
-  // Empty State
+  // Estado vazio
   emptyState: {
     flex: 1,
     justifyContent: 'center',
@@ -2300,7 +2509,7 @@ const styles = StyleSheet.create({
     maxWidth: 250,
   },
   
-  // List Items
+  // Itens das listas
   listItem: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -2400,7 +2609,7 @@ const styles = StyleSheet.create({
     fontSize: 18,
   },
   
-  // Day Selector
+  // Seletor de dias
   daySelector: {
     flexDirection: 'row',
     marginBottom: 15,
@@ -2424,7 +2633,7 @@ const styles = StyleSheet.create({
     color: '#fff',
   },
   
-  // Class Card
+  // Cartão da aula
   classCard: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -2470,7 +2679,7 @@ const styles = StyleSheet.create({
     marginTop: 1,
   },
   
-  // Notes Grid
+  // Grelha das anotações
   noteGridCard: {
     flex: 1,
     backgroundColor: '#fff',
@@ -2517,7 +2726,7 @@ const styles = StyleSheet.create({
     lineHeight: 18,
   },
   
-  // Summary Card
+  // Cartão de resumo
   summaryCard: {
     backgroundColor: '#fff',
     padding: 16,
@@ -2563,7 +2772,7 @@ const styles = StyleSheet.create({
     borderRadius: 4,
   },
   
-  // Grade Card
+  // Cartão da nota
   gradeCard: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -2609,7 +2818,7 @@ const styles = StyleSheet.create({
     marginTop: 2,
   },
   
-  // Goal Card
+  // Cartão da meta
   goalCard: {
     backgroundColor: '#fff',
     padding: 16,
@@ -2697,7 +2906,7 @@ const styles = StyleSheet.create({
     fontSize: 12,
   },
   
-  // Tab Bar
+  // Barra inferior
   tabBar: {
     position: 'absolute',
     bottom: 0,
@@ -2745,7 +2954,7 @@ const styles = StyleSheet.create({
     fontWeight: '600',
   },
   
-  // Modal
+  // Janela modal
   modalOverlay: {
     flex: 1,
     backgroundColor: 'rgba(0,0,0,0.5)',
@@ -2902,7 +3111,7 @@ const styles = StyleSheet.create({
     fontWeight: '600',
   },
   
-  // Calculator
+  // Calculadora
   calculatorOverlay: {
     flex: 1,
     backgroundColor: 'rgba(0,0,0,0.5)',
